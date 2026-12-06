@@ -62,7 +62,7 @@ services:
       FTLCONF_dhcp_active: "false"
       FTLCONF_dns_listeningMode: "ALL"
       FTLCONF_dns_upstreams: "1.1.1.1;1.0.0.1"
-      FTLCONF_misc_dnsmasq_lines: "address=/${DOMAIN_PRIMARY:-localhost}/${HOST_LOCAL_IPV4_ADDR:-0.0.0.0};address=/${DOMAIN_PRIMARY:-localhost}/${HOST_LOCAL_IPV6_ADDR:-::1};address=/${DOMAIN_SECONDARY:-localhost}/${HOST_LOCAL_IPV4_ADDR:-0.0.0.0};address=/${DOMAIN_SECONDARY:-localhost}/${HOST_LOCAL_IPV6_ADDR:-::1};address=/${GATEWAY_NAME:-gateway}/${GATEWAY_IPV4_ADDR:-0.0.0.0};address=/${GATEWAY_NAME:-gateway}/${GATEWAY_IPV6_ADDR:-::1}${MCSM_HOST_IPV4_ADDR:+;srv-host=_minecraft._tcp.mc.${DOMAIN_PRIMARY:-localhost},mc-play.${DOMAIN_PRIMARY:-localhost},25565;host-record=mc-play.${DOMAIN_PRIMARY:-localhost},${MCSM_HOST_IPV4_ADDR}${MCSM_HOST_IPV6_ADDR:+,${MCSM_HOST_IPV6_ADDR}}}"
+      FTLCONF_misc_dnsmasq_lines: "address=/${DOMAIN_PRIMARY:-localhost}/${HOST_LOCAL_IPV4_ADDR:-0.0.0.0};address=/${DOMAIN_PRIMARY:-localhost}/${HOST_LOCAL_IPV6_ADDR:-::1};address=/${DOMAIN_SECONDARY:-localhost}/${HOST_LOCAL_IPV4_ADDR:-0.0.0.0};address=/${DOMAIN_SECONDARY:-localhost}/${HOST_LOCAL_IPV6_ADDR:-::1};address=/${GATEWAY_NAME:-gateway}/${GATEWAY_IPV4_ADDR:-0.0.0.0};address=/${GATEWAY_NAME:-gateway}/${GATEWAY_IPV6_ADDR:-::1}${MCSM_HOST_IPV4_ADDR:+;srv-host=_minecraft._tcp.mc.${DOMAIN_PRIMARY:-localhost},mcpi.${DOMAIN_PRIMARY:-localhost},25565;host-record=mcpi.${DOMAIN_PRIMARY:-localhost},${MCSM_HOST_IPV4_ADDR}${MCSM_HOST_IPV6_ADDR:+,${MCSM_HOST_IPV6_ADDR}}}"
       FTLCONF_ntp_ipv4_active: "false"
       FTLCONF_ntp_ipv6_active: "false"
       FTLCONF_ntp_sync_active: "false"
