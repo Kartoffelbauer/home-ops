@@ -80,10 +80,11 @@ services:
 
     # Configuration: Global environment variables (Alphabetized)
     environment:
-      DOMAIN_PRIMARY: "${DOMAIN_PRIMARY:-localhost}"
       CLOUDFLARE_DNS_API_TOKEN: "${CLOUDFLARE_TOKEN:?}"
+      DOMAIN_PRIMARY: "${DOMAIN_PRIMARY:-localhost}"
       HOMEASSISTANT_SUBDOMAIN: "${HOMEASSISTANT_SUBDOMAIN:-home}"
       LEGO_DISABLE_CNAME_SUPPORT: "true"
+      MCSM_HOST_IPV4_ADDR: "${MCSM_HOST_IPV4_ADDR:-127.0.0.1}"
       TRAEFIK_LOG_LEVEL: "${TRAEFIK_LOG_LEVEL:-info}"
 
     # Execution: Core Traefik configuration (Alphabetized)
