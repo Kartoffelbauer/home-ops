@@ -191,8 +191,11 @@ inject_lovelace_resource() {
   local resource_url="/local/community/${repo_name}/${js_basename}"
   local tmp_json="${TEMP_WORKSPACE}/tmp_storage.json"
 
-  jq --arg url "$resource_url" --arg id "$(cat /proc/sys/kernel/random/uuid)" \
-    '.data.items += [{"id": $id, "type": "module", "url": $url}]' \
+  local resource_id
+  resource_id=$(tr -d '-' < /proc/sys/kernel/random/uuid)
+
+  jq --arg url "$resource_url" --arg id "$resource_id" \
+    '.data.items += [{"id": $id, "url": $url, "type": "module"}]' \
     "$FILE_RESOURCES_STAGING" > "$tmp_json"
 
   mv "$tmp_json" "$FILE_RESOURCES_STAGING"

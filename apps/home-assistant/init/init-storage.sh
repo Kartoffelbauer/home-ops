@@ -46,7 +46,7 @@ mkdir -p "$DIR_STORAGE"
 # Baseline: http (Reverse Proxy, Port)
 if [ ! -f "$FILE_HTTP_CONFIG" ] || ! jq . "$FILE_HTTP_CONFIG" >/dev/null 2>&1; then
   echo "[SETUP] 'http' configuration is missing or invalid. Initializing baseline..." >&2
-  echo '{"version": 2, "minor_version": 2, "key": "http", "data": {"stable": null, "pending": null, "yaml_migration_done": true}}' > "$FILE_HTTP_CONFIG"
+  echo '{"version": 3, "minor_version": 1, "key": "http", "data": {"stable": null, "pending": null, "yaml_migration_done": true}}' > "$FILE_HTTP_CONFIG"
 fi
 
 # Baseline: core.config_entries (MQTT, Integrations)
@@ -60,8 +60,18 @@ fi
 # ------------------------------------------------------------------------------
 
 generate_entry_id() {
-  # Generates a 26-character Crockford Base32 compliant ULID string
-  tr -dc '0-9A-GHJKMNP-TV-Z' < /dev/urandom | fold -w 26 | head -n 1
+  local alphabet='0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+  local ts time_part='' random_part i=0
+
+  ts=$(jq -n 'now * 1000 | floor')
+  while [ "$i" -lt 10 ]; do
+    time_part="$(printf '%s' "$alphabet" | cut -c $((ts % 32 + 1)))${time_part}"
+    ts=$((ts / 32))
+    i=$((i + 1))
+  done
+
+  random_part=$(head -c 1024 /dev/urandom | tr -dc '0-9A-HJKMNP-TV-Z')
+  printf '%s%.16s\n' "$time_part" "$random_part"
 }
 
 # --- Module: HTTP Configuration ---
@@ -126,7 +136,7 @@ provision_http_config() {
           "https://cast.home-assistant.io"
         ],
         "use_x_frame_options": true,
-        "ssl_profile": "modern",
+        "ssl_profile": "intermediate_v6",
         "login_attempts_threshold": -1,
         "created_at": (now | strftime("%Y-%m-%dT%H:%M:%S.000000+00:00")),
         "error": null,
