@@ -6,7 +6,7 @@ services:
       service: base-init-outbound-alpine
     container_name: home-assistant-init
 
-    # Execution: Install mosquitto tools, build password file, and fix permissions
+    # Execution: Sync configuration and packages, create missing YAML files and fix permissions
     command: >
       sh -c "
         cp /config/configuration.yaml /data-config &&
