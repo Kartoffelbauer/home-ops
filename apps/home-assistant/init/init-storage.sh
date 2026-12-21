@@ -50,7 +50,7 @@ mkdir -p "$DIR_STORAGE"
 # Baseline: http (Reverse Proxy, Port)
 if [ ! -f "$FILE_HTTP_CONFIG" ] || ! jq . "$FILE_HTTP_CONFIG" >/dev/null 2>&1; then
   echo "[SETUP] 'http' configuration is missing or invalid. Initializing baseline..." >&2
-  echo '{"version": 3, "minor_version": 1, "key": "http", "data": {"stable": null, "pending": null, "yaml_migration_done": true}}' > "$FILE_HTTP_CONFIG"
+  echo '{"version": 3, "minor_version": 2, "key": "http", "data": {"stable": null, "pending": null, "yaml_migration_done": true}}' > "$FILE_HTTP_CONFIG"
 fi
 
 # Baseline: core.config_entries (MQTT, Integrations)
@@ -197,6 +197,7 @@ provision_http_config() {
         ],
         "use_x_frame_options": true,
         "ssl_profile": "intermediate_v6",
+        "ssl_peer_certificate_remote": false,
         "login_attempts_threshold": -1,
         "created_at": $now,
         "error": null,

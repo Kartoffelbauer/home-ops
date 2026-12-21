@@ -604,4 +604,8 @@ mv "$FILE_RESOURCES_STAGING" "$FILE_RESOURCES"
 echo "[PERMISSIONS] Applying (PUID: 0 / PGID: 0) to ensure Home Assistant access..." >&2
 chown -R 0:0 "$DIR_INTEGRATIONS" "$DIR_FRONTEND" "$DIR_THEMES" "$DIR_STORAGE" "$DIR_DEPS"
 
+# Normalize modes (archives without Unix permissions extract as world-writable 777 directories)
+echo "[PERMISSIONS] Normalizing extension modes (directories 755 / files 644)..." >&2
+chmod -R u=rwX,go=rX "$DIR_INTEGRATIONS" "$DIR_FRONTEND" "$DIR_THEMES" "$DIR_DEPS"
+
 echo "[SUCCESS] Extension initialization complete." >&2
