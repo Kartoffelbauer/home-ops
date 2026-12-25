@@ -143,6 +143,16 @@ update_cache() {
 # 3. File System & Discovery Pipelines
 # ------------------------------------------------------------------------------
 
+# Downloads a single file, aborting with a clear error if the request fails
+download_file() {
+  local url="$1" dest="$2"
+
+  if ! wget -qO "$dest" "$url"; then
+    echo "[ERROR] Download failed: ${url}" >&2
+    exit 1
+  fi
+}
+
 # Downloads and extracts a zip archive to a unique temporary directory
 download_and_extract() {
   local url="$1"
@@ -150,8 +160,12 @@ download_and_extract() {
   local temp_zip="${extract_dir}/archive.zip"
 
   mkdir -p "$extract_dir"
-  wget -qO "$temp_zip" "$url"
-  unzip -q -o "$temp_zip" -d "$extract_dir"
+  download_file "$url" "$temp_zip"
+
+  if ! unzip -q -o "$temp_zip" -d "$extract_dir"; then
+    echo "[ERROR] Failed to extract archive: ${url}" >&2
+    exit 1
+  fi
   rm -f "$temp_zip"
 
   echo "$extract_dir"
@@ -185,14 +199,32 @@ find_frontend_asset() {
   find "$search_dir" -type f -name "*.js" -not -path "*/node_modules/*" -not -path "*/src/*" -not -name "*config*" | head -n 1
 }
 
+# Locates the shallowest manifest.json with a valid domain (skips sub-integrations and test fixtures)
+find_integration_manifest() {
+  local search_dir="$1" candidate sorted_manifests
+  sorted_manifests=$(find "$search_dir" -type f -name "manifest.json" | awk -F/ '{ print NF "\t" $0 }' | sort -n | cut -f2-)
+
+  while IFS= read -r candidate; do
+    if jq -e '.domain | test("^[a-z0-9_]+$")' "$candidate" >/dev/null 2>&1; then
+      echo "$candidate"
+      return 0
+    fi
+  done <<EOF
+$sorted_manifests
+EOF
+}
+
 # Safely injects the Javascript resource definition into the staging database
 inject_lovelace_resource() {
   local repo_name="$1" js_basename="$2"
   local resource_url="/local/community/${repo_name}/${js_basename}"
   local tmp_json="${TEMP_WORKSPACE}/tmp_storage.json"
 
-  jq --arg url "$resource_url" --arg id "$(cat /proc/sys/kernel/random/uuid)" \
-    '.data.items += [{"id": $id, "type": "module", "url": $url}]' \
+  local resource_id
+  resource_id=$(tr -d '-' < /proc/sys/kernel/random/uuid)
+
+  jq --arg url "$resource_url" --arg id "$resource_id" \
+    '.data.items += [{"id": $id, "url": $url, "type": "module"}]' \
     "$FILE_RESOURCES_STAGING" > "$tmp_json"
 
   mv "$tmp_json" "$FILE_RESOURCES_STAGING"
@@ -217,24 +249,28 @@ install_integration() {
     zip_url="https://github.com/${repo}/archive/${version}.zip"
   fi
 
-  local extracted_dir=$(download_and_extract "$zip_url")
-  local manifest_file=$(find "$extracted_dir" -name "manifest.json" | head -n 1)
+  local extracted_dir
+  extracted_dir=$(download_and_extract "$zip_url")
+  local manifest_file=$(find_integration_manifest "$extracted_dir")
 
   if [ -n "$manifest_file" ]; then
-    local component_name=$(jq -r '.domain // empty' "$manifest_file")
+    local component_name=$(jq -r '.domain' "$manifest_file")
+    local dest_path="${DIR_INTEGRATIONS}/${component_name}"
+    local previous_folder=$(get_cached_data "$repo" "folder")
 
-    if [ -z "$component_name" ]; then
-      component_name=$(basename "$(dirname "$manifest_file")")
+    # Remove the previous folder if the component name changed
+    if [ -n "$previous_folder" ] && [ "$previous_folder" != "$component_name" ]; then
+      echo "[CLEANUP] Removing previous component folder: ${previous_folder}" >&2
+      rm -rf "${DIR_INTEGRATIONS}/${previous_folder}"
     fi
 
-    local dest_path="${DIR_INTEGRATIONS}/${component_name}"
     rm -rf "$dest_path" && mv "$(dirname "$manifest_file")" "$dest_path"
 
     update_cache "$repo" "integration" "$version" "$component_name"
     echo "$component_name" > "${TEMP_WORKSPACE}/.last_integration"
     echo "[SUCCESS] Installed component: ${component_name}" >&2
   else
-    echo "[ERROR] manifest.json not found inside release archive for ${repo}!" >&2
+    echo "[ERROR] No valid integration manifest.json located for ${repo}!" >&2
     exit 1
   fi
 }
@@ -269,9 +305,10 @@ install_frontend() {
 
   if [ -n "$asset_url" ]; then
     final_js_file="${temp_dest}/${asset_url##*/}"
-    wget -qO "$final_js_file" "$asset_url"
+    download_file "$asset_url" "$final_js_file"
   else
-    local extracted_dir=$(download_source_zip "$repo" "$version")
+    local extracted_dir
+    extracted_dir=$(download_source_zip "$repo" "$version")
     local found_asset=$(find_frontend_asset "$extracted_dir" "$repo_name")
 
     if [ -n "$found_asset" ]; then
@@ -309,10 +346,11 @@ install_theme() {
 
   if [ -n "$asset_urls" ]; then
     for url in $asset_urls; do
-      wget -qO "${temp_dest}/${url##*/}" "$url"
+      download_file "$url" "${temp_dest}/${url##*/}"
     done
   else
-    local extracted_dir=$(download_source_zip "$repo" "$version")
+    local extracted_dir
+    extracted_dir=$(download_source_zip "$repo" "$version")
     local themes_dir=$(find "$extracted_dir" -type d \( -iname "themes" -o -iname "theme" \) | head -n 1)
 
     if [ -n "$themes_dir" ]; then
@@ -506,13 +544,20 @@ if [ -s "$REQ_EXTRA_FILE" ]; then
   cat "$REQ_EXTRA_FILE" >> "$REQ_FILE"
 fi
 
-if [ -s "$REQ_FILE" ]; then
-  # Deduplicate the requirements list to handle shared dependencies across
-  # multiple integrations seamlessly without throwing installation conflicts.
-  DEDUP_FILE="${TEMP_WORKSPACE}/requirements.dedup.txt"
-  sort -u "$REQ_FILE" > "$DEDUP_FILE"
+# Deduplicate the requirements list to handle shared dependencies across
+# multiple integrations seamlessly without throwing installation conflicts.
+DEDUP_FILE="${TEMP_WORKSPACE}/requirements.dedup.txt"
+sort -u "$REQ_FILE" > "$DEDUP_FILE"
 
-  echo "[DEPENDENCIES] Resolving and installing Python packages: $(cat "$DEDUP_FILE" | tr '\n' ' ')" >&2
+# Drop requirements already satisfied by the image (same check Home Assistant uses, user site ignored)
+MISSING_FILE="${TEMP_WORKSPACE}/requirements.missing.txt"
+python3 -s -P -c 'import sys; from homeassistant.util.package import is_installed; [print(r) for r in map(str.strip, sys.stdin) if r and not is_installed(r)]' < "$DEDUP_FILE" > "$MISSING_FILE"
+
+if [ -s "$MISSING_FILE" ]; then
+  # Pin shared packages to the versions bundled with Home Assistant
+  CONSTRAINTS_FILE=$(python3 -s -P -c 'import os, homeassistant; print(os.path.join(os.path.dirname(homeassistant.__file__), "package_constraints.txt"))')
+
+  echo "[DEPENDENCIES] Resolving and installing Python packages: $(cat "$MISSING_FILE" | tr '\n' ' ')" >&2
 
   # Resolve dynamic site-packages target for the current Python runtime
   TARGET_PATH=$(PYTHONUSERBASE="$DIR_DEPS" python3 -m site --user-site)
@@ -528,9 +573,9 @@ if [ -s "$REQ_FILE" ]; then
   install_status=0
 
   if command -v uv >/dev/null 2>&1; then
-    uv pip install --quiet --link-mode=copy --index-strategy unsafe-best-match -r "$DEDUP_FILE" --target "$TARGET_PATH" >"$build_log" 2>&1 || install_status=$?
+    uv pip install --quiet --link-mode=copy --index-strategy unsafe-best-match -r "$MISSING_FILE" --constraint "$CONSTRAINTS_FILE" --target "$TARGET_PATH" >"$build_log" 2>&1 || install_status=$?
   else
-    python3 -m pip install --quiet --no-warn-script-location -r "$DEDUP_FILE" --target "$TARGET_PATH" >"$build_log" 2>&1 || install_status=$?
+    python3 -m pip install --quiet --no-warn-script-location -r "$MISSING_FILE" --constraint "$CONSTRAINTS_FILE" --target "$TARGET_PATH" >"$build_log" 2>&1 || install_status=$?
   fi
 
   if [ "$install_status" -ne 0 ]; then
@@ -542,7 +587,7 @@ if [ -s "$REQ_FILE" ]; then
   echo "[SUCCESS] Python dependencies provisioned at ${TARGET_PATH}" >&2
 else
   # If no requirements are needed anymore, ensure the dependency folder is wiped to reclaim storage space.
-  echo "[DEPENDENCIES] No Python requirements found. Cleaning up old deps..." >&2
+  echo "[DEPENDENCIES] No missing Python requirements found. Cleaning up old deps..." >&2
   rm -rf "${DIR_DEPS}/lib" "${DIR_DEPS}/bin"
 fi
 
@@ -558,5 +603,9 @@ mv "$FILE_RESOURCES_STAGING" "$FILE_RESOURCES"
 # Enforce root ownership across all persistent configuration trees
 echo "[PERMISSIONS] Applying (PUID: 0 / PGID: 0) to ensure Home Assistant access..." >&2
 chown -R 0:0 "$DIR_INTEGRATIONS" "$DIR_FRONTEND" "$DIR_THEMES" "$DIR_STORAGE" "$DIR_DEPS"
+
+# Normalize modes (archives without Unix permissions extract as world-writable 777 directories)
+echo "[PERMISSIONS] Normalizing extension modes (directories 755 / files 644)..." >&2
+chmod -R u=rwX,go=rX "$DIR_INTEGRATIONS" "$DIR_FRONTEND" "$DIR_THEMES" "$DIR_DEPS"
 
 echo "[SUCCESS] Extension initialization complete." >&2
