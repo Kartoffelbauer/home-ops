@@ -40,7 +40,7 @@ services:
   # --- Basic Init Service: Offline permissions and disk preparation ---
   base-init:
     <<: *init-common
-    image: busybox:${BUSYBOX_DOCKER_TAG:-1.37}
+    image: busybox:${BUSYBOX_DOCKER_TAG:-1.38}
 
     # Connectivity: Attach to no network
     network_mode: none
@@ -59,7 +59,7 @@ services:
   # --- Alpine Outbound Init Service: Standard shell & package management environment ---
   base-init-outbound-alpine:
     <<: [ *init-common, *outbound-dependencies ]
-    image: alpine:${ALPINE_DOCKER_TAG:-3.24}
+    image: alpine:${ALPINE_DOCKER_TAG:-3.25}
 
     # Platform: Specify the platform for compatibility
     platform: linux/amd64
